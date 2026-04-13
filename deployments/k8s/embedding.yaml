@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embedding
+  namespace: strategizer
+  labels: { app: embedding }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: embedding } }
+  template:
+    metadata:
+      labels: { app: embedding }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+    spec:
+      containers:
+        - name: embedding
+          image: ghcr.io/ivanbulyk/strategizer-embedding:latest
+          ports: [{ containerPort: 8082, name: http }]
+          env:
+            - { name: HTTP_ADDR, value: ":8082" }
+          envFrom:
+            - configMapRef: { name: strategizer-config }
+            - secretRef:    { name: strategizer-secrets }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits:   { cpu: "1",    memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embedding
+  namespace: strategizer
+spec:
+  selector: { app: embedding }
+  ports: [{ name: http, port: 8082, targetPort: http }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: embedding
+  namespace: strategizer
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: embedding
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }

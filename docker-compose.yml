@@ -1,0 +1,127 @@
+# Local development stack. Brings up all six services with the local
+# embedding/LLM stubs so the pipeline works end-to-end without any API
+# keys. Set ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY in a .env
+# file to enable real providers.
+
+services:
+
+  vectorstore:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: vectorstore
+    environment:
+      HTTP_ADDR: ":8083"
+      VECTORSTORE_DATA: "/data/vectors.json"
+      LOG_LEVEL: "info"
+    volumes:
+      - vectorstore-data:/data
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD", "/app/app", "-h"]   # distroless: no shell; cmd just needs to exist
+      interval: 10s
+      timeout: 2s
+      retries: 3
+
+  embedding:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: embedding
+    environment:
+      HTTP_ADDR: ":8082"
+      EMBEDDING_PROVIDER: "${EMBEDDING_PROVIDER:-local}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+    ports:
+      - "8082:8082"
+
+  llm-gateway:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: llm-gateway
+    environment:
+      HTTP_ADDR: ":8084"
+      LLM_DEFAULT_PROVIDER: "${LLM_DEFAULT_PROVIDER:-local}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      ANTHROPIC_MODEL: "${ANTHROPIC_MODEL:-claude-sonnet-4-6}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_CHAT_MODEL: "${OPENAI_CHAT_MODEL:-gpt-4o-mini}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-1.5-flash}"
+    ports:
+      - "8084:8084"
+
+  ingestion:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: ingestion
+    environment:
+      HTTP_ADDR: ":8081"
+      EMBEDDING_URL: "http://embedding:8082"
+      VECTORSTORE_URL: "http://vectorstore:8083"
+      CHUNK_SIZE: "800"
+      CHUNK_OVERLAP: "120"
+    depends_on: [embedding, vectorstore]
+    ports:
+      - "8081:8081"
+
+  rag:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: rag
+    environment:
+      HTTP_ADDR: ":8085"
+      EMBEDDING_URL: "http://embedding:8082"
+      VECTORSTORE_URL: "http://vectorstore:8083"
+      LLM_GATEWAY_URL: "http://llm-gateway:8084"
+    depends_on: [embedding, vectorstore, llm-gateway]
+    ports:
+      - "8085:8085"
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: api-gateway
+    environment:
+      HTTP_ADDR: ":8080"
+      INGESTION_URL: "http://ingestion:8081"
+      RAG_URL: "http://rag:8085"
+      LLM_GATEWAY_URL: "http://llm-gateway:8084"
+      # Comma-separated name:key pairs. Empty disables auth.
+      API_KEYS: "${API_KEYS:-dev:dev-secret-change-me}"
+      RATE_LIMIT_CAPACITY: "60"
+      RATE_LIMIT_REFILL_PER_SEC: "10"
+    depends_on: [ingestion, rag, llm-gateway]
+    ports:
+      - "8080:8080"
+
+  ui:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile
+      args:
+        SERVICE: ui
+    environment:
+      HTTP_ADDR: ":8090"
+      API_GATEWAY_URL: "http://api-gateway:8080"
+      # Must match one of the keys in API_KEYS above.
+      # When using a .env with custom API_KEYS, set UI_API_KEY too.
+      API_KEY: "${UI_API_KEY:-dev-secret-change-me}"
+      LOG_LEVEL: "info"
+    depends_on: [api-gateway]
+    ports:
+      - "8090:8090"
+
+volumes:
+  vectorstore-data:

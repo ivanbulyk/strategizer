@@ -1,0 +1,7 @@
+bin/
+docs/.env
+*.test
+*.out
+.idea/
+.vscode/
+data/

@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: strategizer-config
+  namespace: strategizer
+data:
+  LOG_LEVEL: "info"
+  EMBEDDING_PROVIDER: "openai"
+  LLM_DEFAULT_PROVIDER: "anthropic"
+  ANTHROPIC_MODEL: "claude-sonnet-4-6"
+  OPENAI_CHAT_MODEL: "gpt-4o-mini"
+  OPENAI_EMBEDDING_MODEL: "text-embedding-3-small"
+  GEMINI_MODEL: "gemini-1.5-flash"
+  CHUNK_SIZE: "800"
+  CHUNK_OVERLAP: "120"
+  RATE_LIMIT_CAPACITY: "120"
+  RATE_LIMIT_REFILL_PER_SEC: "20"

@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-gateway
+  namespace: strategizer
+  labels: { app: llm-gateway }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: llm-gateway } }
+  template:
+    metadata:
+      labels: { app: llm-gateway }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8084"
+    spec:
+      containers:
+        - name: llm-gateway
+          image: ghcr.io/ivanbulyk/strategizer-llm-gateway:latest
+          ports: [{ containerPort: 8084, name: http }]
+          env:
+            - { name: HTTP_ADDR, value: ":8084" }
+          envFrom:
+            - configMapRef: { name: strategizer-config }
+            - secretRef:    { name: strategizer-secrets }
+          livenessProbe:  { httpGet: { path: /healthz, port: http } }
+          readinessProbe: { httpGet: { path: /readyz,  port: http } }
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits:   { cpu: "1",    memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-gateway
+  namespace: strategizer
+spec:
+  selector: { app: llm-gateway }
+  ports: [{ name: http, port: 8084, targetPort: http }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: llm-gateway
+  namespace: strategizer
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: llm-gateway
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }

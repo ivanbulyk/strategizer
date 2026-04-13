@@ -1,0 +1,8 @@
+.git
+.idea
+.vscode
+bin
+*.md
+deployments/k8s
+docker-compose.yml
+docs/.env

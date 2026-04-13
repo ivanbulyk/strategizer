@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion
+  namespace: strategizer
+  labels: { app: ingestion }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: ingestion } }
+  template:
+    metadata:
+      labels: { app: ingestion }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+    spec:
+      containers:
+        - name: ingestion
+          image: ghcr.io/ivanbulyk/strategizer-ingestion:latest
+          ports: [{ containerPort: 8081, name: http }]
+          env:
+            - { name: HTTP_ADDR,        value: ":8081" }
+            - { name: EMBEDDING_URL,    value: "http://embedding:8082" }
+            - { name: VECTORSTORE_URL,  value: "http://vectorstore:8083" }
+          envFrom:
+            - configMapRef: { name: strategizer-config }
+          livenessProbe:  { httpGet: { path: /healthz, port: http } }
+          readinessProbe: { httpGet: { path: /readyz,  port: http } }
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits:   { cpu: "500m", memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestion
+  namespace: strategizer
+spec:
+  selector: { app: ingestion }
+  ports: [{ name: http, port: 8081, targetPort: http }]
